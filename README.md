@@ -37,8 +37,6 @@ tg-sm/
 ├── Makefile               # Common development tasks
 ├── LICENSE                 # MIT License
 ├── MANIFEST.in            # Distribution manifest
-├── CHANGELOG.md           # Version history
-├── MIGRATION_GUIDE.md     # Migration instructions
 └── README.md              # This file
 ```
 
