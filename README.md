@@ -34,10 +34,10 @@ tg-sm/
 ├── Dockerfile              # Multi-stage Docker build
 ├── docker-compose.yml      # Docker Compose configuration
 ├── .gitlab-ci.yml          # CI/CD pipeline
-├── Makefile               # Common development tasks
+├── Makefile                # Common development tasks
 ├── LICENSE                 # MIT License
-├── MANIFEST.in            # Distribution manifest
-└── README.md              # This file
+├── MANIFEST.in             # Distribution manifest
+└── README.md               # This file
 ```
 
 ## Installation
@@ -284,8 +284,6 @@ PORT=8001
 ## Documentation
 
 - [README.md](README.md) - This file, main documentation
-- [CHANGELOG.md](CHANGELOG.md) - Version history and changes
-- [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) - Migration from v0.0.1 to v0.1.0
 - [LICENSE](LICENSE) - MIT License with attribution requirement
 
 ## Version
