@@ -1,0 +1,150 @@
+variables:
+  FULL_IMAGE_NAME: registry.rakia-platform.ai/$CI_PROJECT_NAME:latest
+  PYTHON_VERSION: "3.12"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+# Cache configuration for faster builds
+cache:
+  paths:
+    - .cache/pip
+    - .venv/
+
+stages:
+  - lint
+  - test
+  - build
+  - scan
+
+# Lint stage: Code quality checks
+lint:ruff:
+  stage: lint
+  image: python:${PYTHON_VERSION}-alpine
+  before_script:
+    - apk add --no-cache gcc musl-dev libffi-dev
+    - pip install --upgrade pip
+    - pip install ruff
+  script:
+    - ruff check src/
+  allow_failure: false
+
+lint:black:
+  stage: lint
+  image: python:${PYTHON_VERSION}-alpine
+  before_script:
+    - pip install --upgrade pip
+    - pip install black
+  script:
+    - black --check src/
+  allow_failure: false
+
+lint:mypy:
+  stage: lint
+  image: python:${PYTHON_VERSION}-alpine
+  before_script:
+    - apk add --no-cache gcc musl-dev libffi-dev openssl-dev
+    - pip install --upgrade pip
+    - pip install mypy
+    - pip install -r requirements.txt
+  script:
+    - mypy src/tg_sm/
+  allow_failure: true  # Type checking can be strict
+
+# Test stage: Unit and integration tests
+test:unit:
+  stage: test
+  image: python:${PYTHON_VERSION}-alpine
+  services:
+    - redis:7-alpine
+  variables:
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    REDIS_DB: "0"
+  before_script:
+    - apk add --no-cache gcc musl-dev libffi-dev openssl-dev
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+    - pip install -r requirements-dev.txt
+  script:
+    - pytest tests/ -v --cov=tg_sm --cov-report=xml --cov-report=term
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths:
+      - coverage.xml
+      - htmlcov/
+    expire_in: 1 week
+
+# Build stage: Build and push Docker image
+build:docker:
+  stage: build
+  needs: ["lint:ruff", "lint:black"]
+  before_script:
+    - docker info
+  script:
+    - docker build
+        --build-arg BUILDKIT_INLINE_CACHE=1
+        --cache-from $FULL_IMAGE_NAME
+        -t $FULL_IMAGE_NAME .
+    - docker push $FULL_IMAGE_NAME
+  only:
+    - main
+    - master
+    - develop
+
+# Scan stage: Security vulnerability scanning
+scan:trivy:
+  stage: scan
+  needs: ["build:docker"]
+  variables:
+    GIT_STRATEGY: none
+    TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivycache/"
+  before_script:
+    - trivy --version
+  script:
+    # Generate HTML report
+    - trivy image
+        --exit-code 0
+        --format template
+        --template "@/opt/contrib/html.tpl"
+        -o gl-container-scanning-report.html
+        $FULL_IMAGE_NAME
+    # Check for HIGH vulnerabilities (warning only)
+    - trivy image
+        --exit-code 0
+        --severity HIGH
+        $FULL_IMAGE_NAME
+    # Check for CRITICAL vulnerabilities (fail build)
+    - trivy image
+        --exit-code 1
+        --severity CRITICAL
+        $FULL_IMAGE_NAME
+  artifacts:
+    reports:
+      container_scanning: gl-container-scanning-report.html
+    paths:
+      - gl-container-scanning-report.html
+    expire_in: 1 week
+  cache:
+    paths:
+      - .trivycache/
+  only:
+    - main
+    - master
+    - develop
+
+scan:dependency-check:
+  stage: scan
+  image: python:${PYTHON_VERSION}-alpine
+  before_script:
+    - pip install --upgrade pip
+    - pip install safety
+  script:
+    - safety check --json -r requirements.txt || true
+  allow_failure: true
+  only:
+    - main
+    - master
+    - develop
